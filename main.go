@@ -114,7 +114,7 @@ func handleRoot(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprintf(w, "For some reason, I can't look up the weather... odd. I'm indoors, so it doesn't matter to me anyway.")
 			return
 		}
-		fmt.Fprintf(w, output)
+		fmt.Fprint(w, output)
 	} else if strings.Contains(query, "who's") || strings.Contains(query, "who is") || strings.Contains(query, "tell me about") || strings.Contains(query, "what is") {
 		ln := 0
 		testLn := 1
@@ -126,10 +126,10 @@ func handleRoot(w http.ResponseWriter, r *http.Request) {
 			query = strings.Replace(query, "what is", "", -1)
 			testLn = len(query)
 		}
-		fmt.Fprintf(w, GetInfo(rawInput))
+		fmt.Fprint(w, GetInfo(rawInput))
 	} else {
 		rawInput = strings.ReplaceAll(rawInput, `"`, "")
-		fmt.Fprintf(w, botreply(user, rawInput))
+		fmt.Fprint(w, botreply(user, rawInput))
 	}
 }
 
@@ -183,6 +183,9 @@ func GetWeather() (string, error) {
 		if err != nil {
 			return "", err
 		}
+		if len(data.Properties.Periods) == 0 {
+			return "", fmt.Errorf("no forecast periods in response")
+		}
 		responseValue := data.Properties.Periods[0].DetailedForecast
 		cache.Store("weather", responseValue)
 		return responseValue, nil
@@ -201,6 +204,10 @@ func GetInfo(request string) string {
 		return err.Error()
 	}
 	defer res.Body.Close()
+
+	if res.StatusCode != http.StatusOK {
+		return fmt.Sprintf("HTTP %d", res.StatusCode)
+	}
 
 	body, err := io.ReadAll(res.Body)
 	if err != nil {

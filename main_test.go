@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -85,7 +86,9 @@ func TestHandleRootWeatherUsesCache(t *testing.T) {
 	cache = sync.Map{}
 	cache.Store("weather", "Cached forecast: Sunny with a high of 75°F")
 
-	req := httptest.NewRequest("GET", "/?text=what is the weather", nil)
+	values := url.Values{}
+	values.Set("text", "what is the weather")
+	req := httptest.NewRequest("GET", "/?"+values.Encode(), nil)
 	rr := httptest.NewRecorder()
 
 	handleRoot(rr, req)
@@ -99,7 +102,9 @@ func TestHandleRootBotReplyPath(t *testing.T) {
 	once = sync.Once{}
 	bot = nil
 
-	req := httptest.NewRequest("GET", "/?text=hello world", nil)
+	values := url.Values{}
+	values.Set("text", "hello world")
+	req := httptest.NewRequest("GET", "/?"+values.Encode(), nil)
 	rr := httptest.NewRecorder()
 
 	handleRoot(rr, req)
@@ -378,7 +383,7 @@ func TestClearWeatherCache(t *testing.T) {
 
 	clearWeatherCache()
 
-	_, found := cache.Load("weather")
+	_, found = cache.Load("weather")
 	assert.False(t, found)
 }
 
@@ -403,6 +408,71 @@ func TestStartCacheCleanupClearsCache(t *testing.T) {
 
 	_, found := cache.Load("weather")
 	assert.False(t, found, "cache should have been cleared by cleanup goroutine")
+}
+
+// ---- Additional Coverage Tests ----
+
+func TestStartCacheCleanupDirect(t *testing.T) {
+	// Test that startCacheCleanup launches without error
+	// The cache cleanup interval is 60 minutes, so cache won't be cleared immediately
+	cache = sync.Map{}
+	cache.Store("weather", "should remain")
+	
+	// Just verify it starts without panicking
+	startCacheCleanup()
+	
+	// With 60-min interval, cache won't clear immediately, but the function should not panic
+	_, found := cache.Load("weather")
+	// Cache should still exist after immediate check
+	assert.True(t, found)
+}
+
+func TestHandleRootWeatherError(t *testing.T) {
+	cache = sync.Map{}
+
+	mockSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "Service Unavailable", http.StatusServiceUnavailable)
+	}))
+	defer mockSrv.Close()
+
+	originalURL := weatherAPIURL
+	weatherAPIURL = mockSrv.URL
+	defer func() { weatherAPIURL = originalURL }()
+
+	values := url.Values{}
+	values.Set("text", "what is the weather")
+	req := httptest.NewRequest("GET", "/?"+values.Encode(), nil)
+	rr := httptest.NewRecorder()
+
+	handleRoot(rr, req)
+
+	// Should still return OK with error message from GetWeather
+	assert.Equal(t, http.StatusOK, rr.Code)
+	assert.Contains(t, rr.Body.String(), "For some reason, I can't look up the weather")
+}
+
+func TestGetWeatherNewRequestError(t *testing.T) {
+	// Set weatherAPIURL to invalid to trigger http.NewRequest error
+	originalURL := weatherAPIURL
+	weatherAPIURL = "not-a-valid-url"
+	defer func() { weatherAPIURL = originalURL }()
+
+	cache = sync.Map{}
+	
+	_, err := GetWeather()
+	assert.Error(t, err)
+}
+
+func TestGetInfoHTTPGetError(t *testing.T) {
+	// Set duckDuckGoAPIURL to invalid to trigger http.Get error
+	originalURL := duckDuckGoAPIURL
+	duckDuckGoAPIURL = "not-a-valid-url"
+	defer func() { duckDuckGoAPIURL = originalURL }()
+
+	cache = sync.Map{}
+	
+	result := GetInfo("test query")
+	assert.Contains(t, result, "not-a-valid-url")
 }
 
 // ---- Tests for Query Processing ----
@@ -448,7 +518,8 @@ func TestQueryPrefixStripping(t *testing.T) {
 			input:    "just a regular query",
 			expected: "just a regular query",
 		},
-	} {
+	}
+	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			query := strings.ToLower(tt.input)
 			ln := 0
