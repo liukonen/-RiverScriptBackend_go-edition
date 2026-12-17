@@ -11,6 +11,10 @@
     {
       "matchUpdateTypes": ["minor", "patch", "pin", "digest", "pinDigest"],
       "automerge": true
+    },
+    {
+      "matchPackageNames": ["github.com/swaggo/http-swagger"],
+      "allowedVersions": "< 2.0.0"
     }
   ]
 }
