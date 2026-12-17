@@ -6,7 +6,7 @@ require (
 	github.com/aichaos/rivescript-go v0.4.0
 	github.com/goddtriffin/helmet v1.0.2
 	github.com/gorilla/mux v1.8.1
-	github.com/stretchr/testify v1.8.1
+	github.com/stretchr/testify v1.12.1
 	github.com/swaggo/http-swagger v1.3.4
 )
 
